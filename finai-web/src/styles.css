@@ -10,10 +10,6 @@
   color: #0f172a;
 }
 
-* {
-  @apply border-border;
-}
-
 body {
   @apply bg-muted text-secondary transition-colors duration-200;
   min-height: 100vh;

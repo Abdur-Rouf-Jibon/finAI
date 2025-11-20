@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const aiResponseSchema = z.object({
-  transactions: z.array(z.record(z.any())),
+  transactions: z.array(z.record(z.string(), z.any())),
   meta: z
     .object({
       runId: z.string().optional(),

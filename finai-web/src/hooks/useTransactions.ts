@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import {
   Timestamp,
   addDoc,
@@ -11,21 +11,22 @@ import {
   serverTimestamp,
   updateDoc,
   where,
+  type QueryConstraint,
 } from 'firebase/firestore';
 import { firestore } from '@/services/firebase';
 import {
   useTransactionsStore,
-  TransactionDocument,
-  TransactionFilters,
+  type TransactionDocument,
+  type TransactionFilters,
 } from '@/state/transactions.store';
 import {
   transactionInputSchema,
   transactionSchema,
-  TransactionInputSchema,
+  type TransactionInputSchema,
 } from '@/utils/validation';
 import { useAuth } from './useAuth';
 import { useToast } from '@/components/ui/ToastProvider';
-import { withFirestoreRetry } from '@/utils/firestore';
+import { normalizeTimestamp, withFirestoreRetry } from '@/utils/firestore';
 
 interface UseTransactionsOptions {
   month?: string;
@@ -58,7 +59,7 @@ export const useTransactions = ({ month }: UseTransactionsOptions = {}) => {
 
     setLoading(true);
     const baseRef = collection(firestore, 'users', user.uid, 'transactions');
-    const constraints = [orderBy('timestamp', 'desc'), limit(150)];
+    const constraints: QueryConstraint[] = [orderBy('timestamp', 'desc'), limit(150)];
 
     if (month) {
       const [year, monthIndex] = month.split('-');
@@ -72,18 +73,23 @@ export const useTransactions = ({ month }: UseTransactionsOptions = {}) => {
 
     const unsubscribe = onSnapshot(
       q,
-      (snapshot) => {
-        const parsed: TransactionDocument[] = [];
-        snapshot.forEach((docSnap) => {
-          const parsedDoc = transactionSchema.safeParse({
-            id: docSnap.id,
-            ...docSnap.data(),
-          });
+        (snapshot) => {
+          const parsed: TransactionDocument[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const parsedDoc = transactionSchema.safeParse({
+              id: docSnap.id,
+              ...data,
+              timestamp: normalizeTimestamp(data.timestamp),
+              createdAt: normalizeTimestamp(data.createdAt),
+              updatedAt: normalizeTimestamp(data.updatedAt),
+            });
           if (parsedDoc.success) {
             parsed.push(parsedDoc.data);
           }
         });
         setTransactions(parsed);
+        setPending(parsed.filter((transaction) => transaction.status === 'pending'));
         setLoading(false);
       },
       (firestoreError) => {
@@ -120,6 +126,7 @@ export const useTransactions = ({ month }: UseTransactionsOptions = {}) => {
       await withFirestoreRetry(async () => {
         const docRef = await addDoc(collectionRef, {
           ...parsed.data,
+          timestamp: Timestamp.fromDate(new Date(parsed.data.timestamp)),
           status: parsed.data.status ?? 'pending',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -159,8 +166,32 @@ export const useTransactions = ({ month }: UseTransactionsOptions = {}) => {
     [setFilters],
   );
 
+  const filteredTransactions = useMemo(
+    () =>
+      items.filter((transaction) => {
+        if (filters.categories.length && !filters.categories.includes(transaction.category)) {
+          return false;
+        }
+        if (filters.minAmount && transaction.amount < filters.minAmount) {
+          return false;
+        }
+        if (filters.maxAmount && transaction.amount > filters.maxAmount) {
+          return false;
+        }
+        const timestamp = new Date(transaction.timestamp).getTime();
+        if (filters.dateRange?.start && timestamp < new Date(filters.dateRange.start).getTime()) {
+          return false;
+        }
+        if (filters.dateRange?.end && timestamp > new Date(filters.dateRange.end).getTime()) {
+          return false;
+        }
+        return true;
+      }),
+    [filters, items],
+  );
+
   return {
-    transactions: items,
+    transactions: filteredTransactions,
     pendingTransactions: pending,
     filters,
     loading,

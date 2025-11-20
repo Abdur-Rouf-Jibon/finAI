@@ -1,23 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   GoogleAuthProvider,
-  User,
   onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  onSnapshot,
-} from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { auth, firestore } from '@/services/firebase';
-import { useUserStore, UserProfile } from '@/state/user.store';
+import { useUserStore } from '@/state/user.store';
+import type { UserProfile } from '@/state/user.store';
 import { userProfileSchema } from '@/utils/validation';
 import { useToast } from '@/components/ui/ToastProvider';
+import { normalizeTimestamp } from '@/utils/firestore';
 
 interface UseAuthResponse {
   user: User | null | undefined;
@@ -89,7 +84,15 @@ export const useAuth = (): UseAuthResponse => {
         unsubscribeProfile = onSnapshot(
           profileRef,
           (snapshot) => {
-            const parsed = userProfileSchema.safeParse(snapshot.data());
+            const data = snapshot.data();
+            const normalized = data
+              ? {
+                  ...data,
+                  createdAt: normalizeTimestamp(data.createdAt),
+                  lastLoginAt: normalizeTimestamp(data.lastLoginAt),
+                }
+              : null;
+            const parsed = userProfileSchema.safeParse(normalized);
             if (parsed.success) {
               setProfile(parsed.data);
             } else {

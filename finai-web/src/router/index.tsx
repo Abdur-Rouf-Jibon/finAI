@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import LandingPage from '@/pages/Auth/LandingPage';
 import AuthPage from '@/pages/Auth/AuthPage';

@@ -5,6 +5,7 @@ import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getPerformance } from 'firebase/performance';
 import { getMessaging } from 'firebase/messaging';
+import type { Messaging } from 'firebase/messaging';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -24,8 +25,15 @@ const storage = getStorage(app);
 const functions = getFunctions(app);
 
 const performance = typeof window !== 'undefined' ? getPerformance(app) : undefined;
-const messaging =
-  typeof window !== 'undefined' && 'Notification' in window ? getMessaging(app) : undefined;
+
+let messaging: Messaging | undefined;
+if (typeof window !== 'undefined' && 'Notification' in window) {
+  try {
+    messaging = getMessaging(app);
+  } catch (error) {
+    console.warn('Failed to initialize messaging', error);
+  }
+}
 
 if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
   connectAuthEmulator(auth, 'http://localhost:9099');

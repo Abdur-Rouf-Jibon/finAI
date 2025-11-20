@@ -1,5 +1,6 @@
 import { validateAiResponse } from '@/utils/ai';
-import { transactionInputSchema, TransactionInputSchema } from '@/utils/validation';
+import { transactionInputSchema } from '@/utils/validation';
+import type { TransactionInputSchema } from '@/utils/validation';
 
 const AI_ENDPOINT = import.meta.env.VITE_AI_ENDPOINT ?? '/api/ai/transactions';
 

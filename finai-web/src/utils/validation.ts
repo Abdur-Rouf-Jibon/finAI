@@ -52,6 +52,7 @@ export const goalSchema = z.object({
   name: z.string(),
   targetAmount: z.number().positive(),
   currentAmount: z.number().nonnegative(),
+  currency: z.string().length(3),
   deadline: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),

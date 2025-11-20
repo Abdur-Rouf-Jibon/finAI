@@ -11,17 +11,18 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { firestore } from '@/services/firebase';
-import { useBudgetsStore, BudgetDocument } from '@/state/budgets.store';
+import { useBudgetsStore } from '@/state/budgets.store';
+import type { BudgetDocument } from '@/state/budgets.store';
 import { budgetSchema } from '@/utils/validation';
 import { useAuth } from './useAuth';
 import { useToast } from '@/components/ui/ToastProvider';
-import { withFirestoreRetry } from '@/utils/firestore';
+import { normalizeTimestamp, withFirestoreRetry } from '@/utils/firestore';
 
 export const useBudgets = () => {
-  const { user } = useAuth();
-  const { budgets, loading, error, setBudgets, setLoading, setError, upsertBudget, removeBudget } =
-    useBudgetsStore();
-  const { pushToast } = useToast();
+    const { user } = useAuth();
+    const { budgets, loading, error, setBudgets, setLoading, setError, upsertBudget, removeBudget } =
+      useBudgetsStore();
+    const { pushToast } = useToast();
 
   useEffect(() => {
     if (!user) {
@@ -36,13 +37,16 @@ export const useBudgets = () => {
 
     const unsubscribe = onSnapshot(
       q,
-      (snapshot) => {
-        const parsed: BudgetDocument[] = [];
-        snapshot.forEach((docSnap) => {
-          const parsedDoc = budgetSchema.safeParse({
-            id: docSnap.id,
-            ...docSnap.data(),
-          });
+        (snapshot) => {
+          const parsed: BudgetDocument[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const parsedDoc = budgetSchema.safeParse({
+              id: docSnap.id,
+              ...data,
+              createdAt: normalizeTimestamp(data.createdAt),
+              updatedAt: normalizeTimestamp(data.updatedAt),
+            });
           if (parsedDoc.success) {
             parsed.push(parsedDoc.data);
           }
@@ -52,6 +56,11 @@ export const useBudgets = () => {
       },
       (firestoreError) => {
         setError(firestoreError.message);
+        pushToast({
+          type: 'error',
+          title: 'Budgets sync failed',
+          description: firestoreError.message,
+        });
         setLoading(false);
       },
     );
@@ -78,7 +87,13 @@ export const useBudgets = () => {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
-      });
+      }).catch((error) =>
+        pushToast({
+          type: 'error',
+          title: 'Create budget failed',
+          description: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      );
     },
     [upsertBudget, user],
   );
@@ -92,7 +107,13 @@ export const useBudgets = () => {
           ...updates,
           updatedAt: serverTimestamp(),
         });
-      });
+      }).catch((error) =>
+        pushToast({
+          type: 'error',
+          title: 'Update budget failed',
+          description: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      );
     },
     [user],
   );
@@ -104,7 +125,13 @@ export const useBudgets = () => {
       await withFirestoreRetry(async () => {
         await deleteDoc(budgetRef);
         removeBudget(budgetId);
-      });
+      }).catch((error) =>
+        pushToast({
+          type: 'error',
+          title: 'Delete budget failed',
+          description: error instanceof Error ? error.message : 'Unknown error',
+        }),
+      );
     },
     [removeBudget, user],
   );
